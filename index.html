@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14275e">
+<link rel="manifest" href="manifest.json">
+<title>寝台特急 運行記録</title>
+<style>
+:root{--bt:#14275e;--bt2:#1f3a8a;--gold:#d9b44a;--bg:#eef1f7;--ink:#1b1f2a;--sub:#5b6478;--red:#c0392b;--grn:#1e8449;--card:#fff}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);padding-bottom:72px}
+header{background:var(--bt);color:#fff;padding:10px 14px;border-bottom:4px solid var(--gold);box-shadow:inset 0 -8px 0 -6px var(--gold)}
+header h1{margin:0;font-size:17px;letter-spacing:.1em}
+header .sub{font-size:12px;opacity:.85}
+main{padding:10px;max-width:760px;margin:0 auto}
+.card{background:var(--card);border-radius:10px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px #0002}
+.card h2{font-size:15px;margin:0 0 8px;border-left:5px solid var(--bt2);padding-left:6px}
+.status{display:flex;flex-direction:column;gap:2px}
+.status .big{font-size:22px;font-weight:700}
+.late{color:var(--red)}.ontime{color:var(--grn)}.early{color:var(--bt2)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}
+.kv b{font-weight:600;text-align:right}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--bt);display:flex;border-top:3px solid var(--gold)}
+nav button{flex:1;background:none;border:0;color:#cfd6ea;padding:10px 0 12px;font-size:12px}
+nav button.on{color:#fff;font-weight:700;background:var(--bt2)}
+label{display:block;font-size:13px;margin:6px 0 2px;color:var(--sub)}
+input,select,textarea{font-size:16px;padding:7px;border:1px solid #c4cad6;border-radius:6px;width:100%;background:#fff}
+input[type=checkbox]{width:auto;transform:scale(1.3);margin-right:6px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.btn{background:var(--bt2);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-size:15px;margin-top:8px}
+.btn.sub{background:#8a93a8}.btn.warn{background:var(--red)}.btn.sm{padding:5px 9px;font-size:13px;margin-top:0}
+.seg{display:flex;gap:6px}.seg button{flex:1;padding:9px;border:2px solid var(--bt2);background:#fff;color:var(--bt2);border-radius:8px;font-size:15px}
+.seg button.on{background:var(--bt2);color:#fff}
+details summary{cursor:pointer;color:var(--bt2);margin-top:8px;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{border-bottom:1px solid #e2e5ec;padding:4px 3px;text-align:right}
+th{background:#f3f5fa;color:var(--sub);font-weight:600}
+td.l,th.l{text-align:left}
+.dia{overflow-x:auto;border:1px solid #d6dbe6;border-radius:6px;background:#fffef8}
+.note{font-size:12px;color:var(--sub)}
+.msg{background:#fff7d6;border:1px solid var(--gold);border-radius:8px;padding:8px;margin-bottom:10px;font-size:14px}
+.tickets{display:flex;flex-wrap:wrap;gap:8px}
+.ticket{width:150px;height:84px;background:#f3e9c8;border:1px solid #b8a46a;border-radius:3px;padding:5px 7px;font-family:"Yu Mincho","Hiragino Mincho ProN",serif;position:relative;box-shadow:1px 1px 0 #0002}
+.ticket .t1{font-size:11px}.ticket .t2{font-size:20px;font-weight:700;letter-spacing:.15em;text-align:center}
+.ticket .t3{font-size:10px;display:flex;justify-content:space-between}
+.ticket.lock{background:#e4e6ea;border-color:#c5c9d1;color:#aab0bb}
+.ticket.cert{width:310px;background:linear-gradient(#14275e,#1f3a8a);color:#fff;border:2px solid var(--gold)}
+.hanko{display:inline-flex;width:58px;height:58px;border:2px solid var(--red);border-radius:50%;color:var(--red);align-items:center;justify-content:center;font-size:11px;text-align:center;margin:3px;font-family:serif;line-height:1.1;transform:rotate(-8deg)}
+.hanko.lock{border-color:#ccd;color:#ccd;transform:none}
+.bar{height:12px;background:#dfe3ec;border-radius:6px;overflow:hidden}.bar>div{height:100%;background:var(--bt2)}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:9px;background:#e7ebf5;color:var(--bt2);margin-left:4px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header><h1 id="htitle">寝台特急 運行記録</h1><div class="sub" id="hsub"></div></header>
+<main id="main"></main>
+<nav id="nav"></nav>
+<script>
+'use strict';
+// ===== 行路データ（距離はすべて概算・要確認） =====
+// rail：停車駅と起点からの営業キロ（記憶にもとづく概算）。kaido：並走する旧街道（概算。列車の距離に合わせて按分して進む）
+const COURSES=[
+{train:'寝台特急 はやぶさ',dir:'下り',from:'東京',to:'西鹿児島',kaidoName:'東海道五十三次・西国街道ほか',
+ rail:[['東京',0],['横浜',28.8],['小田原',83.9],['熱海',104.6],['沼津',126.2],['静岡',180.2],['浜松',257.1],['名古屋',366.0],['岐阜',396.3],['米原',445.9],['京都',513.6],['大阪',556.4],['神戸',589.5],['姫路',644.3],['岡山',732.9],['福山',791.9],['広島',893.8],['徳山',985.0],['下関',1117.6],['門司',1123.9],['小倉',1129.4],['博多',1196.6],['鳥栖',1225.2],['熊本',1314.8],['八代',1350.7],['川内',1467.6],['西鹿児島',1514.0]],
+ kaido:[['日本橋',0],['品川',7.8],['川崎',17.6],['神奈川',27.4],['程ヶ谷',32.3],['戸塚',41.1],['藤沢',48.9],['平塚',62.6],['大磯',65.4],['小田原',81.1],['箱根',97.7],['三島',112.4],['沼津',118.2],['原',124.1],['吉原',135.9],['蒲原',147.2],['由比',151.1],['興津',160.2],['江尻',164.3],['府中',174.9],['丸子',180.5],['岡部',188.4],['藤枝',195.1],['島田',203.8],['金谷',207.7],['日坂',214.2],['掛川',221.3],['袋井',230.9],['見付',236.8],['浜松',253.1],['舞坂',264.0],['新居',269.9],['白須賀',276.4],['二川',282.1],['吉田',288.2],['御油',298.5],['赤坂',300.2],['藤川',309.0],['岡崎',315.7],['池鯉鮒',330.6],['鳴海',341.6],['宮',348.1],['桑名',375.6],['四日市',388.2],['石薬師',398.7],['庄野',401.4],['亀山',409.2],['関',415.0],['坂下',421.5],['土山',431.4],['水口',441.9],['石部',455.6],['草津',467.4],['大津',481.8],['三条大橋',495.5],['伏見',505],['枚方',520],['大坂',545],['西宮',565],['兵庫',583],['明石',600],['姫路',640],['岡山',735],['尾道',815],['広島',895],['岩国',935],['宮市',1030],['赤間関',1105],['小倉',1112],['博多',1185],['久留米',1225],['熊本',1300],['八代',1345],['出水',1405],['鹿児島',1500]],
+ certs:{'名古屋':'名古屋到着','大阪':'大阪到着','門司':'関門越え','博多':'九州上陸・博多'}},
+{train:'寝台特急 なは',dir:'上り',from:'西鹿児島',to:'新大阪',kaidoName:'薩摩街道・西国街道（上り）',
+ rail:[['西鹿児島',0],['川内',46.4],['八代',163.3],['熊本',199.2],['鳥栖',288.8],['博多',317.4],['小倉',384.6],['門司',390.1],['下関',396.4],['徳山',529.0],['広島',620.2],['福山',722.1],['岡山',781.1],['姫路',869.7],['神戸',924.5],['大阪',957.6],['新大阪',961.4]],
+ kaido:[['鹿児島',0],['出水',95],['八代',155],['熊本',200],['久留米',275],['博多',315],['小倉',388],['赤間関',395],['宮市',470],['岩国',565],['広島',605],['尾道',685],['岡山',765],['姫路',860],['明石',900],['兵庫',917],['西宮',935],['大坂',955]],
+ certs:{'熊本':'熊本到着','下関':'関門越え（本州へ）','広島':'広島到着'}},
+{train:'寝台特急 トワイライトエクスプレス',dir:'下り',from:'大阪',to:'札幌',kaidoName:'北国街道・羽州浜街道・松前道',
+ rail:[['大阪',0],['京都',42.8],['敦賀',137],['福井',191],['金沢',268],['富山',327],['糸魚川',410],['直江津',443],['長岡',516],['新津',553],['村上',610],['鶴岡',700],['酒田',728],['秋田',830],['東能代',885],['大館',945],['弘前',980],['青森',1017],['函館',1177],['森',1226],['長万部',1289],['洞爺',1331],['東室蘭',1374],['苫小牧',1438],['南千歳',1464],['札幌',1495.7]],
+ kaido:[['大坂',0],['三条大橋',45],['大津',55],['木之本',140],['敦賀',165],['福井',220],['金沢',300],['富山',365],['糸魚川',460],['高田',505],['柏崎',565],['新潟',650],['村上',715],['鶴岡',800],['酒田',830],['秋田',945],['能代',1010],['弘前',1080],['青森',1120],['三厩',1180],['松前',1220],['函館',1290],['森',1340],['長万部',1400],['札幌',1500]],
+ certs:{'金沢':'金沢到着','秋田':'秋田到着','函館':'青函トンネル越え（北海道へ）'}},
+{train:'寝台特急 北斗星',dir:'上り',from:'札幌',to:'上野',kaidoName:'松前道・奥州街道（上り）',
+ rail:[['札幌',0],['南千歳',31.7],['苫小牧',57.7],['東室蘭',121.6],['洞爺',164],['長万部',206],['森',269],['函館',318.7],['青森',479],['八戸',575],['盛岡',683],['一ノ関',774],['仙台',865],['福島',944],['郡山',991],['宇都宮',1105],['大宮',1185],['上野',1214.7]],
+ kaido:[['札幌',0],['千歳',45],['苫小牧',70],['室蘭',135],['長万部',210],['函館',320],['三厩',360],['青森',420],['盛岡',630],['仙台',820],['福島',900],['白河',980],['宇都宮',1065],['日本橋',1175]],
+ certs:{'青森':'青函トンネル越え（本州へ）','盛岡':'盛岡到着','仙台':'仙台到着'}}];
+// ===== ヘッドマーク（Wikimedia Commons の写真から切り抜き。個人用。出典は headmarks/CREDITS.md） =====
+const HEADMARKS=['headmarks/hayabusa.png','headmarks/naha.jpg','headmarks/twilight.jpg','headmarks/hokutosei.png'];
+const CREDITS=[
+ ['はやぶさ','File:Hayabusa-limited-express_headmark_1.jpg','MK Products','CC BY-SA 3.0','https://creativecommons.org/licenses/by-sa/3.0/'],
+ ['なは','File:NahaHM.JPG','Rsa','CC BY-SA 3.0','https://creativecommons.org/licenses/by-sa/3.0/'],
+ ['トワイライトエクスプレス','File:JRW_Twilight_Express_at_Osaka_Japan02-r.jpg','Oilstreet','CC BY-SA 3.0','https://creativecommons.org/licenses/by-sa/3.0/'],
+ ['北斗星','File:EF81CassiopeiaColorWithHokutoseiHeadmark.JPG','Ippukucho','CC BY 3.0','https://creativecommons.org/licenses/by/3.0/']];
+function headmark(c,size){const i=COURSES.indexOf(c);return `<img src="${HEADMARKS[i]}" alt="${esc(c.train)} ヘッドマーク" style="width:${size}px;height:${size}px;object-fit:contain;flex:none">`;}
+const lenOf=c=>c.rail[c.rail.length-1][1];
+const kLenOf=c=>c.kaido[c.kaido.length-1][1];
+// 燃料消費の係数（METs）の目安：一般的な強度表の値。要確認
+function bikeMets(v){ if(v<16)return 4.0; if(v<19.3)return 6.8; if(v<22.5)return 8.0; return 10.0; }
+const WALK_METS=4.3, WALK_KMH=5.5;
+
+// ===== 保存 =====
+const KEY='cycleDia.v1';
+function blank(){const t=today();return {settings:{std:5,leg:2.5,initOdo:null,
+ cars:[{id:1,name:'1号車',meter:true},{id:2,name:'2号車',meter:false}],step1:8000,step2:10000},
+ seasons:[{no:1,start:t,end:addDays(t,365),revisions:[]}],
+ records:[],rewards:[],routes:[],maint:[],battery:[],lastCar:1,nextId:2};}
+let S; try{S=JSON.parse(localStorage.getItem(KEY))||blank();}catch(e){S=blank();}
+// 試作1版のデータを引き継ぐ
+if(!S.seasons){S.seasons=[{no:1,start:S.settings.start||today(),end:S.settings.end||addDays(today(),365),revisions:S.revisions||[]}];delete S.revisions;delete S.settings.start;delete S.settings.end;}
+if(!S.parts)S.parts=[];
+function save(){localStorage.setItem(KEY,JSON.stringify(S));}
+function nid(){return S.nextId++;}
+
+// ===== 日付 =====
+function today(){return ymd(new Date());}
+function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function pd(s){const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);}
+function addDays(s,n){const d=pd(s);d.setDate(d.getDate()+n);return ymd(d);}
+function diffDays(a,b){return Math.round((pd(b)-pd(a))/86400000);}
+function isWeekend(s){const w=pd(s).getDay();return w===0||w===6;}
+function wd(s){return '日月火水木金土'[pd(s).getDay()];}
+function md(s){const d=pd(s);return (d.getMonth()+1)+'/'+d.getDate();}
+function ymdj(s){const d=pd(s);return d.getFullYear()+'/'+(d.getMonth()+1)+'/'+d.getDate();}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f1=n=>(Math.round(n*10)/10).toFixed(1);
+function parseTime(s){if(!s)return null;s=String(s).trim();let m=s.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
+ if(m)return +m[1]+ +m[2]/60+(m[3]?+m[3]/3600:0); const n=parseFloat(s);return isNaN(n)?null:n/60;}
+
+// ===== 記録の計算 =====
+function calcRows(){
+ const st=S.settings; const recs=[...S.records].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.id-b.id);
+ let prevOdo=st.initOdo; const out=[]; const carKm={};
+ for(const r of recs){
+  const car=st.cars.find(c=>c.id===r.car)||st.cars[0];
+  let bike=0, warn='';
+  if(car.meter && r.odo!=null && r.odo!==''){
+   if(prevOdo==null){bike=0;warn='初期ODO未設定';} else bike=r.odo-prevOdo;
+   if(bike<0){warn='ODOが前回より小さい';bike=0;}
+   if(r.trip!=null&&r.trip!==''&&Math.abs(r.trip-bike)>0.5)warn='当日距離とODO差分が'+f1(Math.abs(r.trip-bike))+'kmずれ';
+   prevOdo=r.odo;
+  } else if(!car.meter) bike=+r.km||0;
+  const walk=(r.walkOut?st.leg:0)+(r.walkBack?st.leg:0);
+  const total=bike+walk, std=r.holiday?0:st.std, over=total-std;
+  const walkBonus=walk, stepBonus=r.steps>=st.step2?3:r.steps>=st.step1?2:0;
+  const hrs=r.time!=null?r.time:bike/15, v=r.avg||(r.time?bike/r.time:15);
+  const fuel=(bike>0?bikeMets(v)*hrs:0)+walk/WALK_KMH*WALK_METS;
+  const run=total+walkBonus+stepBonus, pts=Math.max(0,over)+walkBonus+stepBonus;
+  carKm[car.id]=(carKm[car.id]||0)+bike;
+  out.push({...r,carName:car.name,est:!car.meter,bike,walk,total,std,over,walkBonus,stepBonus,fuel,run,pts,warn,v:bike>0?v:null});
+ }
+ return {rows:out,carKm};
+}
+// ===== シーズン（1シーズン＝1列車） =====
+function courseOf(se){return COURSES[(se.no-1)%COURSES.length];}
+function lapOf(se){return Math.floor((se.no-1)/COURSES.length)+1;}
+function seasonData(rows){
+ const res=[];let carry=0;
+ S.seasons.forEach((se,i)=>{
+  const next=S.seasons[i+1];const c=courseOf(se);const len=lenOf(c);
+  const sr=rows.filter(r=>r.date>=se.start&&(!next||r.date<next.start));
+  const m={};for(const r of sr)m[r.date]=(m[r.date]||0)+r.run;
+  const dates=Object.keys(m).sort();let cum=carry,arrived=null;
+  for(const d of dates){cum+=m[d];if(!arrived&&cum>=len)arrived=d;}
+  const plan=buildPlan(se,len,carry);
+  res.push({se,c,len,carry,rows:sr,m,dates,total:cum,arrived,plan,current:!next});
+  carry=Math.max(0,cum-len);
+ });
+ return res;
+}
+function cumOf(sd,date){let s=sd.carry;for(const d of sd.dates)if(d<=date)s+=sd.m[d];return s;}
+// 計画ダイヤ：平日に均等に進む。ダイヤ改正以降はその日の実績から終着予定日まで引き直す
+function buildPlan(se,len,carry){
+ const revs=[...se.revisions].sort((a,b)=>a.date<b.date?-1:1);const n=Math.max(1,diffDays(se.start,se.end));
+ const arr=[];let ri=-1,base=carry,from=se.start,tot=0,done=0;
+ const wdc=(a,b)=>{let k=0;for(let d=a;d<=b;d=addDays(d,1))if(!isWeekend(d))k++;return k;};
+ tot=wdc(from,se.end)||1;
+ for(let i=0;i<=n;i++){const d=addDays(se.start,i);
+  while(ri+1<revs.length&&revs[ri+1].date<=d){ri++;base=revs[ri].base;from=revs[ri].date;tot=wdc(from,se.end)||1;done=0;}
+  if(!isWeekend(d))done++;arr.push(Math.min(len,base+(len-base)*done/tot));}
+ return arr;
+}
+function planOn(sd,date){const i=diffDays(sd.se.start,date);if(i<0)return sd.carry;return i<sd.plan.length?sd.plan[i]:sd.len;}
+function delayOn(sd,date,A){ // 正：遅れ日数、負：早着日数
+ const P=planOn(sd,date);if(Math.abs(P-A)<0.05)return 0;
+ if(A<P){let n=0,d=date;while(d>sd.se.start&&planOn(sd,addDays(d,-1))>A&&n<800){d=addDays(d,-1);n++;}return Math.max(1,n);}
+ let n=0,d=date;while(d<sd.se.end&&planOn(sd,addDays(d,1))<=A&&n<800){d=addDays(d,1);n++;}return -n;
+}
+function where(list,km){let i=0;while(i+1<list.length&&list[i+1][1]<=km)i++;return i;}
+function kaidoKm(sd,A){return A*kLenOf(sd.c)/sd.len;}
+function points(rows){const earned=rows.reduce((s,r)=>s+r.pts,0);const spent=S.rewards.filter(x=>x.unlocked).reduce((s,x)=>s+(+x.cost||0),0)+S.parts.filter(x=>x.approved).reduce((s,x)=>s+(+x.cost||0),0);return {earned,spent,left:earned-spent};}
+function seasonTitle(sd){return `第${sd.se.no}シーズン　${sd.c.train}（${sd.c.dir}）${lapOf(sd.se)>1?' '+lapOf(sd.se)+'周目':''}`;}
+
+// ===== 画面 =====
+const TABS=[['run','運行'],['log','記録'],['ticket','きっぷ'],['reward','ご褒美'],['car','車両'],['set','設定']];
+let tab='run', flash='';
+function nav(){document.getElementById('nav').innerHTML=TABS.map(([k,n])=>`<button class="${k===tab?'on':''}" onclick="go('${k}')">${n}</button>`).join('');}
+function go(k){tab=k;render();window.scrollTo(0,0);}
+function ctx(){const {rows,carKm}=calcRows();const sds=seasonData(rows);return {rows,carKm,sds,sd:sds[sds.length-1]};}
+function render(){nav();const C=ctx();const sd=C.sd;
+ document.getElementById('htitle').textContent=`${sd.c.train} 運行記録`;
+ document.getElementById('hsub').textContent=`${sd.c.train}　${sd.c.from} ${md(sd.se.start)}発 → ${sd.c.to} ${md(sd.se.end)}着予定`;
+ const v={run:vRun,log:vLog,ticket:vTicket,reward:vReward,car:vCar,set:vSet}[tab](C);
+ document.getElementById('main').innerHTML=(flash?`<div class="msg">${flash}</div>`:'')+v; flash='';}
+function statusText(d){if(d>0)return `<span class="late">定刻比 ${d}日遅れ</span>`; if(d<0)return `<span class="early">${-d}日 早着</span>`; return `<span class="ontime">定刻運転</span>`;}
+
+function vRun(C){
+ const sd=C.sd,t=today();let h='';
+ if(sd.arrived)h+=report(sd,C)+nextTrainForm(sd);
+ const A=Math.min(cumOf(sd,t),sd.len),i=where(sd.c.rail,A),next=sd.c.rail[i+1];
+ const KA=kaidoKm(sd,A),k=where(sd.c.kaido,KA),nk=sd.c.kaido[k+1];const pt=points(C.rows);
+ if(!sd.arrived)h+=`<div class="card status"><div style="display:flex;gap:10px;align-items:center">${headmark(sd.c,84)}<div class="note">${seasonTitle(sd)}<br>${md(t)}（${wd(t)}）現在位置</div></div>
+ <div class="big">${esc(next?sd.c.rail[i][0]+' → '+next[0]+' 間':sd.c.to+' 到着')}</div>
+ <div class="big">${statusText(delayOn(sd,t,cumOf(sd,t)))}</div>
+ <div class="kv"><span>運行キロ</span><b>${f1(A)} / ${f1(sd.len)} km</b><span>計画</span><b>${f1(planOn(sd,t))} km</b>
+ <span>次駅まで</span><b>${next?f1(next[1]-A)+' km（'+esc(next[0])+'）':'—'}</b>
+ <span>${esc(sd.c.kaidoName)}</span><b>${esc(sd.c.kaido[k][0])}${nk?' → '+esc(nk[0])+' あと'+f1((nk[1]-KA)*sd.len/kLenOf(sd.c))+'km':''}</b>
+ <span>ご褒美ポイント</span><b>${f1(pt.left)} pt</b></div>
+ <div class="bar" style="margin-top:6px"><div style="width:${Math.min(100,A/sd.len*100)}%"></div></div></div>`;
+ h+=vInput();
+ h+=`<div class="card"><h2>ダイヤグラム</h2><div class="note">縦＝駅（下へ進む）、横＝日付。点線＝計画、赤線＝実績</div><div class="dia">${diagram(sd)}</div></div>`;
+ return h;
+}
+let inCar=null;
+function routeOpts(){return S.routes.map(r=>`<option value="${r.id}">${esc(r.name)}（${r.km}km）</option>`).join('');}
+function vInput(){
+ const st=S.settings;const car=st.cars.find(c=>c.id===(inCar??S.lastCar))||st.cars[0];const t=today();
+ const needInit=car.meter&&st.initOdo==null;
+ return `<div class="card"><h2>本日の運行</h2>
+ <div class="seg">${st.cars.map(c=>`<button class="${c.id===car.id?'on':''}" onclick="inCar=${c.id};render()">${esc(c.name)}${c.meter?'':' <small>(計測なし)</small>'}</button>`).join('')}</div>
+ <div class="row"><div><label>日付</label><input type="date" id="iDate" value="${t}"></div>
+ <div style="flex:.6"><label>&nbsp;</label><label style="color:var(--ink)"><input type="checkbox" id="iHol" ${isWeekend(t)?'checked':''}>休日</label></div></div>
+ <label>運行路線（任意）</label><select id="iRoute" ${car.meter?'':`onchange="const r=S.routes.find(x=>x.id==this.value);if(r)document.getElementById('iKm').value=r.km"`}><option value="">選ばない</option>${routeOpts()}</select>
+ ${car.meter?`${needInit?'<div class="msg">最初に「設定」で今のODO（初期ODO）を入れてください</div>':''}
+  <label>ODO（km）</label><input type="number" inputmode="decimal" step="0.1" id="iOdo" placeholder="例 12345.6">`
+ :`<label>距離（km・概算可）</label><input type="number" inputmode="decimal" step="0.1" id="iKm" placeholder="路線を選ぶと自動で入る">`}
+ <label>行き先・用途メモ（任意）</label><input id="iNote" placeholder="例 ホームセンターで部品購入／川沿いを試運転">
+ <details><summary>詳細（任意）</summary>
+  <div class="row">${car.meter?`<div><label>当日距離</label><input type="number" inputmode="decimal" step="0.1" id="iTrip"></div>`:''}
+  <div><label>走行時間（h:mm）</label><input id="iTime" placeholder="0:25"></div></div>
+  <div class="row"><div><label>平均速度</label><input type="number" inputmode="decimal" step="0.1" id="iAvg"></div>
+  <div><label>最高速度</label><input type="number" inputmode="decimal" step="0.1" id="iMax"></div></div>
+  <label>徒歩運用（1区間 ${st.leg}km・ボーナス2倍）</label>
+  <label style="color:var(--ink)"><input type="checkbox" id="iWo">行き 徒歩</label><label style="color:var(--ink)"><input type="checkbox" id="iWb">帰り 徒歩</label>
+  <label>歩数</label><input type="number" inputmode="numeric" id="iSteps">
+ </details>
+ <button class="btn" onclick="addRec(${car.id})">記録する</button></div>`;
+}
+function val(id){const e=document.getElementById(id);return e?e.value:'';}
+function chk(id){const e=document.getElementById(id);return e?e.checked:false;}
+function addRec(carId){
+ const car=S.settings.cars.find(c=>c.id===carId);
+ const date=val('iDate')||today();const route=S.routes.find(x=>x.id==val('iRoute'));
+ const r={id:nid(),date,car:carId,holiday:chk('iHol'),walkOut:chk('iWo'),walkBack:chk('iWb'),
+  steps:+val('iSteps')||0,time:parseTime(val('iTime')),avg:+val('iAvg')||null,max:+val('iMax')||null,note:val('iNote'),
+  routeName:route?route.name:'',routeKm:route?route.km:null};
+ if(car.meter){const o=val('iOdo');if(o===''&&!r.walkOut&&!r.walkBack){alertMsg('ODOを入れてください');return;}r.odo=o===''?null:+o;r.trip=val('iTrip')===''?null:+val('iTrip');}
+ else{r.km=+val('iKm')||0;}
+ const C0=ctx();const sd0=C0.sd;const A0=cumOf(sd0,date);const before=delayOn(sd0,date,A0);
+ S.records.push(r);S.lastCar=carId;inCar=null;save();
+ const C1=ctx();const sd=C1.sd;const A=cumOf(sd,date);const after=delayOn(sd,date,A);
+ const me=C1.rows.find(x=>x.id===r.id);
+ let msg=[`記録しました：${me.routeName?me.routeName+' ':''}${f1(me.total)}km（標準比 ${me.over>=0?'+':''}${f1(me.over)}km）、獲得 ${f1(me.pts)}pt`];
+ if(me.warn)msg.push('⚠ '+me.warn);
+ if(!sd0.arrived&&before>0&&after<before)msg.push(`🚄 回復運転！ 遅れ ${before}日 → ${after>0?after+'日':'定刻復帰'}`);
+ if(sd===C1.sds[C0.sds.length-1]&&!sd0.arrived){
+  const rl=sd.c.rail;const o=where(rl,Math.min(A0,sd.len)),n=where(rl,Math.min(A,sd.len));
+  for(let i=o+1;i<=n;i++){const nm=rl[i][0];msg.push(`🎫 ${nm} 到着。入場券を入手`+(sd.c.certs[nm]?`・記念乗車証「${sd.c.certs[nm]}」`:''));}
+  const ko=where(sd.c.kaido,kaidoKm(sd,Math.min(A0,sd.len))),kn=where(sd.c.kaido,kaidoKm(sd,Math.min(A,sd.len)));
+  if(kn>ko)msg.push(`🔴 宿場の印 ${kn-ko}個（${sd.c.kaido[kn][0]}まで）`);
+  if(sd.arrived)msg.push(`🏁 終着 ${sd.c.to} に到着！ 運行成績表が出ています`);
+ }
+ flash=msg.map(esc).join('<br>');render();
+}
+function alertMsg(s){flash=esc(s);render();}
+
+// ===== 運行成績表 =====
+function seasonStats(sd){
+ let late=0,maxLate=0,rec=0,prev=null,ontime=0;
+ for(const d of sd.dates){const dl=delayOn(sd,d,cumOf(sd,d));if(dl<=0)ontime++;if(dl>maxLate)maxLate=dl;if(prev!=null&&prev>0&&dl<prev)rec++;prev=dl;}
+ const car={};for(const r of sd.rows)car[r.carName]=(car[r.carName]||0)+r.bike;
+ return {days:sd.dates.length,ontime,maxLate,rec,
+  real:sd.rows.reduce((s,r)=>s+r.total,0),walkLegs:sd.rows.reduce((s,r)=>s+(r.walkOut?1:0)+(r.walkBack?1:0),0),
+  pts:sd.rows.reduce((s,r)=>s+r.pts,0),fuel:sd.rows.reduce((s,r)=>s+r.fuel,0),car};
+}
+function report(sd,C){
+ const s=seasonStats(sd);const lag=sd.arrived?diffDays(sd.arrived,sd.se.end):null;
+ const lastLap=sd.se.no%COURSES.length===0;
+ return `<div class="card" style="border:2px solid var(--gold)"><div style="float:right">${headmark(sd.c,64)}</div><h2>運行成績表　${esc(seasonTitle(sd))}</h2>
+ <div class="kv"><span>区間</span><b>${esc(sd.c.from)} → ${esc(sd.c.to)}（${f1(sd.len)}km）</b>
+ <span>運行期間</span><b>${ymdj(sd.se.start)} 〜 ${sd.arrived?ymdj(sd.arrived):'運行中'}</b>
+ <span>終着予定日</span><b>${ymdj(sd.se.end)}</b>
+ <span>到着</span><b>${lag==null?'—':lag>0?lag+'日 早着':lag<0?(-lag)+'日 遅れ':'定刻着'}</b>
+ <span>乗務日数</span><b>${s.days} 日</b><span>定刻運転率</span><b>${s.days?Math.round(s.ontime/s.days*100):0} %</b>
+ <span>最大遅れ</span><b>${s.maxLate} 日</b><span>回復運転</span><b>${s.rec} 回</b>
+ <span>実キロ</span><b>${f1(s.real)} km</b><span>徒歩運用</span><b>${s.walkLegs} 区間</b>
+ <span>燃料消費</span><b>${f1(s.fuel)} METs·h</b><span>獲得ポイント</span><b>${f1(s.pts)} pt</b>
+ ${Object.entries(s.car).map(([n,k])=>`<span>${esc(n)}</span><b>${f1(k)} km</b>`).join('')}
+ ${sd.carry?`<span>前列車からの持ち越し</span><b>${f1(sd.carry)} km</b>`:''}</div>
+ ${lastLap&&sd.arrived?'<div class="msg">🗾 日本一周 達成！ 記念乗車証「日本一周」を発行しました</div>':''}</div>`;
+}
+function nextTrainForm(sd){
+ const nc=COURSES[sd.se.no%COURSES.length];const t=today();
+ const st=sd.dates.includes(t)?addDays(t,1):t;
+ return `<div class="card"><h2>次の列車に乗る</h2><div style="float:right">${headmark(nc,72)}</div><div><b>${esc(nc.train)}（${nc.dir}）</b> ${esc(nc.from)} → ${esc(nc.to)}　約${f1(lenOf(nc))}km</div>
+ <div class="note">並走する街道：${esc(nc.kaidoName)}。終着を越えた ${f1(Math.max(0,sd.total-sd.len))}km は次の列車へ持ち越します。</div>
+ <div class="row"><div><label>始発日</label><input type="date" id="nStart" value="${st}"></div><div><label>終着予定日</label><input type="date" id="nEnd" value="${addDays(st,365)}"></div></div>
+ <button class="btn" onclick="nextTrain()">乗車する</button></div>`;
+}
+function nextTrain(){const C=ctx();const last=C.sd;const s=val('nStart'),e=val('nEnd');
+ if(!s||!e||e<=s){alertMsg('始発日と終着予定日を確かめてください');return;}
+ if(s<=(last.arrived||last.se.start)){alertMsg('始発日は到着日より後にしてください');return;}
+ S.seasons.push({no:last.se.no+1,start:s,end:e,revisions:[]});save();
+ const c=courseOf(S.seasons[S.seasons.length-1]);flash=`🚂 ${esc(c.train)} に乗車しました。${esc(c.from)} 発車！`;render();}
+
+function diagram(sd){
+ const se=sd.se,t=today();const endX=t>se.end?t:se.end;const days=diffDays(se.start,endX)+1;
+ const W=Math.max(600,days*4)+80,H=560,L=74,T=14,PH=H-T-20;
+ const x=d=>L+diffDays(se.start,d)*(W-L-10)/days, y=km=>T+km/sd.len*PH;
+ let s=`<svg width="${W}" height="${H}" font-size="10" xmlns="http://www.w3.org/2000/svg">`;
+ for(const [n,k] of sd.c.rail){s+=`<line x1="${L}" x2="${W-10}" y1="${y(k)}" y2="${y(k)}" stroke="#d8d2bf"/><text x="${L-4}" y="${y(k)+3}" text-anchor="end">${esc(n)}</text>`;}
+ for(let d=se.start;d<=endX;d=addDays(d,1)){const dd=pd(d);if(dd.getDate()===1||d===se.start){s+=`<line x1="${x(d)}" x2="${x(d)}" y1="${T}" y2="${T+PH}" stroke="#bbb"/><text x="${x(d)+2}" y="${H-6}">${dd.getMonth()+1}月</text>`;}}
+ let p='';for(let i=0;i<sd.plan.length;i+=2){const d=addDays(se.start,i);p+=(p?'L':'M')+x(d)+','+y(sd.plan[i]);}
+ s+=`<path d="${p}L${x(se.end)},${y(sd.len)}" fill="none" stroke="#8a93a8" stroke-dasharray="5 4" stroke-width="1.5"/>`;
+ let a='M'+x(se.start)+','+y(Math.min(sd.carry,sd.len)),c=sd.carry;const stop=sd.arrived&&!sd.current?sd.arrived:t;
+ for(let d=se.start;d<=stop;d=addDays(d,1)){c+=sd.m[d]||0;a+='L'+x(d)+','+y(Math.min(c,sd.len));}
+ s+=`<path d="${a}" fill="none" stroke="#c0392b" stroke-width="2.2"/>`;
+ for(const r of se.revisions)s+=`<text x="${x(r.date)+2}" y="${T+10}" fill="#1f3a8a">改正</text>`;
+ return s+'</svg>';
+}
+
+function vLog(C){
+ const rows=C.rows;const r=[...rows].reverse();const tf=rows.reduce((s,x)=>s+x.fuel,0),tk=rows.reduce((s,x)=>s+x.total,0);
+ const past=C.sds.filter(sd=>sd.arrived).reverse();
+ return `<div class="card"><h2>運行実績（全シーズン）</h2><div class="kv"><span>実キロ合計</span><b>${f1(tk)} km</b><span>燃料消費</span><b>${f1(tf)} METs·h</b>
+ <span>燃費</span><b>${tf?f1(tk/tf):'—'} km / METs·h</b></div><div class="note">燃費の数字が小さいほど、よく燃やした運行です。徒歩は燃費が悪い＝ボーナス。</div></div>
+ <div class="card" style="overflow-x:auto"><table><tr><th class="l">日付</th><th class="l">車両・路線</th><th>実キロ</th><th>標準比</th><th>平均</th><th>最高</th><th>pt</th><th></th></tr>
+ ${r.map(x=>`<tr><td class="l">${md(x.date)}(${wd(x.date)})${x.holiday?'<span class="tag">休</span>':''}</td>
+ <td class="l">${esc(x.carName)}${x.est?'<span class="tag">推定</span>':''}${x.walk?'<span class="tag">徒歩'+x.walk+'</span>':''}${x.warn?' ⚠':''}
+ ${x.routeName?`<br><small>${esc(x.routeName)}${x.routeKm!=null?`（登録 ${f1(x.routeKm)}km${x.est?'':'／実測 '+f1(x.bike)+'km'}）`:''}</small>`:''}${x.note?`<br><small>${esc(x.note)}</small>`:''}</td>
+ <td>${f1(x.total)}</td><td style="color:${x.over>=0?'var(--grn)':'var(--red)'}">${x.over>=0?'+':''}${f1(x.over)}</td><td>${x.v?f1(x.v):''}</td><td>${x.max??''}</td><td>${f1(x.pts)}</td>
+ <td><button class="btn sm sub" onclick="delRec(${x.id})">消</button></td></tr>${x.warn?`<tr><td colspan="8" class="l note">⚠ ${esc(x.warn)}</td></tr>`:''}`).join('')}</table>
+ ${rows.length?'':'<div class="note">まだ記録がありません</div>'}</div>
+ ${past.map(sd=>report(sd,C)).join('')}`;
+}
+function delRec(id){if(!confirm('この記録を消しますか'))return;S.records=S.records.filter(r=>r.id!==id);save();render();}
+
+function vTicket(C){
+ let h='';const certAll=[];
+ for(const sd of [...C.sds].reverse()){
+  const A=Math.min(sd.total,sd.len);const first={};let c=sd.carry;
+  for(const s of sd.c.rail)if(s[1]<=c)first[s[0]]=sd.se.start;
+  for(const d of sd.dates){c+=sd.m[d];for(const s of sd.c.rail)if(s[1]<=c&&!first[s[0]])first[s[0]]=d;}
+  for(const s of sd.c.rail){if(s[1]>A)continue;if(sd.c.certs[s[0]])certAll.push([sd.c.certs[s[0]],first[s[0]],sd.c.train]);}
+  if(sd.arrived){certAll.push(['終着 '+sd.c.to,sd.arrived,sd.c.train]);if(sd.se.no%COURSES.length===0)certAll.push(['日本一周 達成',sd.arrived,lapOf(sd.se)+'周目']);}
+  const ki=where(sd.c.kaido,kaidoKm(sd,A));
+  h+=`<div class="card"><h2>${esc(seasonTitle(sd))}　入場券（${sd.c.rail.filter(s=>s[1]<=A).length}/${sd.c.rail.length}駅）</h2><div class="tickets">${sd.c.rail.map((s,i)=>{const ok=s[1]<=A;
+   return `<div class="ticket ${ok?'':'lock'}"><div class="t1">普通入場券</div><div class="t2">${ok?esc(s[0]):'？？'}</div><div class="t3"><span>${ok&&first[s[0]]?md(first[s[0]]):''}</span><span>No.${String(i+1).padStart(4,'0')}</span></div></div>`}).join('')}</div>
+  <h2 style="margin-top:10px">${esc(sd.c.kaidoName)}　宿場の印（${ki+1}/${sd.c.kaido.length}）</h2>${sd.c.kaido.map((s,i)=>`<span class="hanko ${i<=ki?'':'lock'}">${esc(s[0])}</span>`).join('')}</div>`;
+ }
+ for(const r of S.rewards)if(r.visited)certAll.push(['ご褒美 '+r.name,r.visited,'ご褒美の場所']);
+ certAll.sort((a,b)=>(b[1]||'')<(a[1]||'')?-1:1);
+ const cur=(C.sd.se.no-1)%COURSES.length,lap=lapOf(C.sd.se);
+ const hm=COURSES.map((c,i)=>{const done=lap>1||i<cur||(i===cur&&C.sd.arrived);const now=i===cur&&!C.sd.arrived;
+  return `<div style="text-align:center;font-size:11px;opacity:${done||now?1:.3};filter:${done||now?'none':'grayscale(1)'}">${headmark(c,70)}<br>${esc(c.train.replace('寝台特急 ',''))}<br>${done?'乗車済':now?'乗車中':'未乗車'}</div>`}).join('');
+ return `<div class="card"><h2>日本一周 ヘッドマーク</h2><div style="display:flex;gap:6px;justify-content:space-between">${hm}</div></div>
+ <div class="card"><h2>記念乗車証</h2><div class="tickets">${certAll.map(([n,d,tr])=>`<div class="ticket cert"><div class="t1">${esc(tr)} 記念乗車証</div><div class="t2" style="font-size:17px">${esc(n)}</div><div class="t3"><span>${d?ymdj(d):''}</span><span>運転士殿</span></div></div>`).join('')||'<div class="note">最初の節目（名古屋）で1枚目</div>'}</div></div>`+h;
+}
+
+function vReward(C){
+ const pt=points(C.rows);
+ return `<div class="card"><h2>ご褒美の場所</h2><div class="kv"><span>獲得</span><b>${f1(pt.earned)} pt</b><span>使用</span><b>${f1(pt.spent)} pt</b><span>残り</span><b>${f1(pt.left)} pt</b></div>
+ <div class="note">pt＝標準（平日${S.settings.std}km）を上回った距離＋徒歩ボーナス＋歩数ボーナス。使い道はご褒美の場所と、車両画面の部品交換予算</div></div>
+ ${S.rewards.map(r=>`<div class="card"><b>${esc(r.name)}</b> <span class="tag">${r.cost}pt</span>${r.km?`<span class="tag">片道${r.km}km</span>`:''}
+  <div class="note">${esc(r.memo||'')}</div>
+  ${r.visited?`<div>✅ ${md(r.visited)} 到着（記念乗車証あり）</div>`:r.unlocked?`<div>🔓 解放済み <button class="btn sm" onclick="visit(${r.id})">行った！</button></div>`
+   :`<button class="btn sm" ${pt.left>=r.cost?'':'disabled style="opacity:.5"'} onclick="unlock(${r.id})">解放する（${r.cost}pt）</button>`}
+  <button class="btn sm sub" onclick="delReward(${r.id})">消</button></div>`).join('')}
+ <div class="card"><h2>場所を登録</h2><label>名前</label><input id="rName" placeholder="例 駅前のパン屋">
+ <div class="row"><div><label>必要pt</label><input type="number" id="rCost" value="20"></div><div><label>片道距離（km・任意）</label><input type="number" step="0.1" id="rKm"></div></div>
+ <label>メモ</label><input id="rMemo"><label style="color:var(--ink)"><input type="checkbox" id="rRoute" checked>運行路線としても登録（往復距離）</label>
+ <button class="btn" onclick="addReward()">登録</button></div>`;
+}
+function addReward(){const n=val('rName').trim();if(!n)return;const km=+val('rKm')||0;
+ S.rewards.push({id:nid(),name:n,cost:+val('rCost')||0,km,memo:val('rMemo'),unlocked:false,visited:null});
+ if(km&&chk('rRoute'))S.routes.push({id:nid(),name:n+'（往復）',km:Math.round(km*20)/10});save();render();}
+function unlock(id){const r=S.rewards.find(x=>x.id===id);r.unlocked=true;save();flash='🔓 '+esc(r.name)+' を解放しました';render();}
+function visit(id){const r=S.rewards.find(x=>x.id===id);r.visited=today();save();flash='🎫 記念乗車証「ご褒美 '+esc(r.name)+'」を発行しました';render();}
+function delReward(id){if(!confirm('消しますか'))return;S.rewards=S.rewards.filter(x=>x.id!==id);save();render();}
+
+const INSP=[['チェーン注油',200],['空気圧・ブレーキ点検（交番検査）',500],['ブレーキシュー交換',2000],['チェーン交換（重要部検査）',3000],['タイヤ交換',4000]];
+function vCar(C){
+ const st=S.settings,rows=C.rows,carKm=C.carKm;let h='';
+ for(const c of st.cars){const km=carKm[c.id]||0;const used=rows.filter(r=>r.car===c.id&&r.bike>0).length;
+  h+=`<div class="card"><h2>${esc(c.name)} ${c.meter?'<span class="tag">メーター搭載</span>':'<span class="tag">計測なし・推定</span>'}</h2>
+  <div class="kv"><span>走行キロ</span><b>${f1(km)} km</b><span>運用回数</span><b>${used} 回</b></div>
+  <table style="margin-top:6px"><tr><th class="l">検査項目</th><th>周期</th><th>前回</th><th>次回まで</th></tr>
+  ${INSP.map(([n,iv])=>{const last=[...S.maint].filter(x=>x.car===c.id&&x.item===n).sort((a,b)=>b.km-a.km)[0];const left=iv-(km-(last?last.km:0));
+   return `<tr><td class="l">${n}</td><td>${iv}</td><td>${last?md(last.date):'—'}</td><td style="color:${left<0?'var(--red)':left<iv*.15?'#b9770e':'inherit'}">${left<0?'超過 '+f1(-left):f1(left)} km</td></tr>`}).join('')}</table>
+  <div class="row" style="margin-top:6px"><select id="mItem${c.id}">${INSP.map(([n])=>`<option>${n}</option>`).join('')}<option>その他</option></select>
+  <button class="btn sm" onclick="addMaint(${c.id})">実施を記録</button></div></div>`;}
+ const days=[];for(let i=13;i>=0;i--)days.push(addDays(today(),-i));
+ h+=`<div class="card" style="overflow-x:auto"><h2>車両運用表（直近14日）</h2><table><tr><th class="l">車両</th>${days.map(d=>`<th>${md(d)}<br>${wd(d)}</th>`).join('')}</tr>
+ ${st.cars.map(c=>`<tr><td class="l">${esc(c.name)}</td>${days.map(d=>{const rs=rows.filter(r=>r.date===d&&r.car===c.id);return `<td>${rs.length?(rs.some(r=>r.bike>0)?'●':'')+(rs.some(r=>r.walk)?'徒':''):''}</td>`}).join('')}</tr>`).join('')}</table></div>`;
+ h+=partsCard(C);
+ const b=[...S.battery].sort();const iv=[];for(let i=1;i<b.length;i++)iv.push(diffDays(b[i-1],b[i]));
+ const deg=iv.length>=2&&iv[iv.length-1]<iv[0]*0.7;
+ h+=`<div class="card"><h2>車載機器：サイクルコンピュータ</h2><div class="kv"><span>電池交換</span><b>${b.length} 回</b><span>前回</span><b>${b.length?md(b[b.length-1]):'—'}</b>
+ <span>交換間隔</span><b>${iv.length?iv.join(' → ')+' 日':'—'}</b></div>${deg?'<div class="msg">電池の持ちが初回の7割を切っています。機器の劣化の疑い</div>':''}
+ <div class="row"><input type="date" id="bDate" value="${today()}"><button class="btn sm" onclick="addBatt()">電池交換を記録</button></div></div>`;
+ if(S.maint.length)h+=`<div class="card"><h2>整備記録簿</h2><table><tr><th class="l">日付</th><th class="l">車両</th><th class="l">項目</th><th>走行キロ</th><th></th></tr>
+ ${[...S.maint].reverse().map(x=>`<tr><td class="l">${md(x.date)}</td><td class="l">${esc((st.cars.find(c=>c.id===x.car)||{}).name)}</td><td class="l">${esc(x.item)}</td><td>${f1(x.km)}</td><td><button class="btn sm sub" onclick="delMaint(${x.id})">消</button></td></tr>`).join('')}</table></div>`;
+ return h;
+}
+// ===== 部品交換予算（ポイントで部品交換を承認する） =====
+function partsCard(C){
+ const st=S.settings,pt=points(C.rows);const cn=id=>esc((st.cars.find(c=>c.id===id)||{}).name);
+ return `<div class="card"><h2>部品交換予算</h2><div class="kv"><span>使えるポイント</span><b>${f1(pt.left)} pt</b></div>
+ <div class="note">走って貯めたポイントで部品交換を承認します。承認でポイントを使い、交換したら「交換実施」で整備記録簿に載ります。</div>
+ ${S.parts.map(x=>`<div style="border-top:1px solid #e2e5ec;padding:6px 0"><b>${esc(x.name)}</b> <span class="tag">${cn(x.car)}</span><span class="tag">${x.cost}pt</span>${x.item?`<span class="tag">${esc(x.item)}</span>`:''}
+  <div>${x.done?`✅ ${md(x.done)} 交換実施`:x.approved?`🔧 ${md(x.approved)} 承認済み <button class="btn sm" onclick="donePart(${x.id})">交換実施</button>`
+   :`<button class="btn sm" ${pt.left>=x.cost?'':'disabled style="opacity:.5"'} onclick="approvePart(${x.id})">承認する（${x.cost}pt）</button> <span class="note">${pt.left>=x.cost?'':'あと '+f1(x.cost-pt.left)+'pt'}</span>`}
+  ${x.done?'':`<button class="btn sm sub" onclick="delPart(${x.id})">消</button>`}</div></div>`).join('')}
+ <label>部品名</label><input id="pName" placeholder="例 タイヤ（前後）">
+ <div class="row"><div><label>車両</label><select id="pCar">${st.cars.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+ <div><label>必要pt</label><input type="number" id="pCost" value="100"></div></div>
+ <label>結びつける検査項目（任意）</label><select id="pItem"><option value="">なし</option>${INSP.map(([n])=>`<option>${n}</option>`).join('')}</select>
+ <button class="btn" onclick="addPart()">計画を登録</button></div>`;
+}
+function addPart(){const n=val('pName').trim();if(!n)return;S.parts.push({id:nid(),car:+val('pCar'),name:n,cost:+val('pCost')||0,item:val('pItem'),approved:null,done:null});save();render();}
+function approvePart(id){const x=S.parts.find(p=>p.id===id);x.approved=today();save();flash='🔧 '+esc(x.name)+' の交換を承認しました（'+x.cost+'pt 使用）';render();}
+function donePart(id){const x=S.parts.find(p=>p.id===id);const {carKm}=calcRows();x.done=today();
+ S.maint.push({id:nid(),date:today(),car:x.car,item:x.item||x.name,km:carKm[x.car]||0,part:x.name});save();flash='✅ '+esc(x.name)+' の交換を整備記録簿に記録しました';render();}
+function delPart(id){if(!confirm('この計画を消しますか（承認済みならポイントは戻ります）'))return;S.parts=S.parts.filter(p=>p.id!==id);save();render();}
+function addMaint(cid){const {carKm}=calcRows();S.maint.push({id:nid(),date:today(),car:cid,item:val('mItem'+cid),km:carKm[cid]||0});save();flash='整備を記録しました';render();}
+function delMaint(id){if(!confirm('消しますか'))return;S.maint=S.maint.filter(x=>x.id!==id);save();render();}
+function addBatt(){const d=val('bDate');if(d&&!S.battery.includes(d))S.battery.push(d);save();render();}
+
+function vSet(C){
+ const st=S.settings,sd=C.sd,se=sd.se;const ym=today().slice(0,7);const revThisMonth=se.revisions.some(r=>r.date.slice(0,7)===ym);
+ return `<div class="card"><h2>今のシーズン（${esc(sd.c.train)}）</h2>
+ <div class="row"><div><label>始発日</label><input type="date" id="sStart" value="${se.start}" ${S.seasons.length>1?'disabled':''}></div><div><label>終着予定日</label><input type="date" id="sEnd" value="${se.end}"></div></div>
+ <button class="btn" onclick="saveSeason()">保存</button></div>
+ <div class="card"><h2>運行設定</h2>
+ <div class="row"><div><label>平日の標準距離（km）</label><input type="number" step="0.1" id="sStd" value="${st.std}"></div><div><label>徒歩1区間（km）</label><input type="number" step="0.1" id="sLeg" value="${st.leg}"></div></div>
+ <label>初期ODO（1号車メーターの最初の値）</label><input type="number" step="0.1" id="sOdo" value="${st.initOdo??''}">
+ <div class="row"><div><label>歩数ボーナス1（+2pt）</label><input type="number" id="sS1" value="${st.step1}"></div><div><label>歩数ボーナス2（+3pt）</label><input type="number" id="sS2" value="${st.step2}"></div></div>
+ ${st.cars.map(c=>`<label>${c.meter?'メーター搭載車':'計測なし車'} の名前（形式・車番）</label><input id="sCar${c.id}" value="${esc(c.name)}">`).join('')}
+ <button class="btn" onclick="saveSet()">保存</button></div>
+ <div class="card"><h2>ダイヤ改正</h2><div class="note">今日の実績から終着予定日まで計画のスジを引き直します（月1回まで）。</div>
+ <button class="btn" ${revThisMonth||sd.arrived?'disabled style="opacity:.5"':''} onclick="revise()">本日付でダイヤ改正</button>
+ ${se.revisions.map(r=>`<div class="note">${r.date} 改正（${f1(r.base)}km から）</div>`).join('')}</div>
+ <div class="card"><h2>運行路線</h2><div class="note">よく走る経路を登録すると、記録のときに選べます（1号車は路線名の記録、2号車は距離の入力にも使います）。</div>
+ ${S.routes.map(r=>`<div>${esc(r.name)} ${r.km}km <button class="btn sm sub" onclick="delRoute(${r.id})">消</button></div>`).join('')}
+ <div class="row"><input id="ptName" placeholder="路線名"><input id="ptKm" type="number" step="0.1" placeholder="往復km"><button class="btn sm" onclick="addRoute()">追加</button></div></div>
+ <div class="card"><h2>データの控え</h2><div class="note">データはこのスマホの中だけにあります。機種変更や消去に備えて、ときどき控えを保存してください。</div>
+ <button class="btn" onclick="exportData()">控えを保存</button> <label class="btn sub" style="display:inline-block">控えから戻す<input type="file" accept=".json" class="hide" onchange="importData(this)"></label></div>
+ <div class="card"><h2>ヘッドマーク画像の出典</h2><div class="note">Wikimedia Commons の写真から、ヘッドマーク（なははテールマーク）の部分を切り抜いて使っています。切り抜いた画像（はやぶさを使ったアプリのアイコンを含む）は元の画像と同じライセンスです。ヘッドマークの図案には鉄道会社の商標などの権利がある可能性があります。</div>
+ <table>${CREDITS.map(c=>`<tr><td class="l">${c[0]}</td><td class="l"><a href="https://commons.wikimedia.org/wiki/${c[1]}" target="_blank" rel="noopener">${c[1].replace('File:','')}</a><br>作者：${c[2]}　<a href="${c[4]}" target="_blank" rel="noopener">${c[3]}</a></td></tr>`).join('')}</table></div>
+ <div class="note">路線・街道の距離と燃料消費の係数は概算です（試作）。</div>`;
+}
+function saveSeason(){const se=S.seasons[S.seasons.length-1];const s=val('sStart')||se.start,e=val('sEnd');if(!e||e<=s){alertMsg('日付を確かめてください');return;}se.start=s;se.end=e;save();flash='保存しました';render();}
+function saveSet(){const st=S.settings;st.std=+val('sStd');st.leg=+val('sLeg');
+ st.initOdo=val('sOdo')===''?null:+val('sOdo');st.step1=+val('sS1');st.step2=+val('sS2');for(const c of st.cars)c.name=val('sCar'+c.id)||c.name;save();flash='保存しました';render();}
+function revise(){const C=ctx();const A=cumOf(C.sd,today());C.sd.se.revisions.push({date:today(),base:A});save();flash='ダイヤ改正を実施しました';render();}
+function addRoute(){const n=val('ptName').trim(),k=+val('ptKm');if(!n||!k)return;S.routes.push({id:nid(),name:n,km:k});save();render();}
+function delRoute(id){S.routes=S.routes.filter(r=>r.id!==id);save();render();}
+function exportData(){const b=new Blob([JSON.stringify(S,null,1)],{type:'application/octet-stream'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='unko-'+today()+'.json';a.click();}
+function importData(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!d.settings||!d.records)throw 0;if(!confirm('今のデータを控えで置き換えますか'))return;S=d;save();location.reload();}catch(e){alertMsg('控えのファイルを読めませんでした');}});}
+
+render();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
