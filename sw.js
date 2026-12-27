@@ -1,5 +1,5 @@
 // オフラインでも開けるように、アプリの入れ物だけをキャッシュする（データは localStorage）
-const C = 'cycle-dia-v2';
+const C = 'cycle-dia-v3';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png',
   'headmarks/hayabusa.png', 'headmarks/naha.jpg', 'headmarks/twilight.jpg', 'headmarks/hokutosei.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES))));

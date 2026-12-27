@@ -51,12 +51,18 @@ td.l,th.l{text-align:left}
 .bar{height:12px;background:#dfe3ec;border-radius:6px;overflow:hidden}.bar>div{height:100%;background:var(--bt2)}
 .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:9px;background:#e7ebf5;color:var(--bt2);margin-left:4px}
 .hide{display:none}
+#sheet{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:12px;z-index:10}
+#sheet[hidden]{display:none}
+#sheet .card{width:100%;max-width:460px;max-height:92vh;overflow-y:auto;margin:0}
+.stop{background:#fdecea;border:2px solid var(--red);border-radius:8px;padding:8px;margin:8px 0;font-size:14px}
+.btn:disabled{opacity:.45}
 </style>
 </head>
 <body>
 <header><h1 id="htitle">寝台特急 運行記録</h1><div class="sub" id="hsub"></div></header>
 <main id="main"></main>
 <nav id="nav"></nav>
+<div id="sheet" role="dialog" aria-modal="true" hidden></div>
 <script>
 'use strict';
 // ===== 行路データ（距離はすべて概算・要確認） =====
@@ -117,8 +123,22 @@ function md(s){const d=pd(s);return (d.getMonth()+1)+'/'+d.getDate();}
 function ymdj(s){const d=pd(s);return d.getFullYear()+'/'+(d.getMonth()+1)+'/'+d.getDate();}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f1=n=>(Math.round(n*10)/10).toFixed(1);
-function parseTime(s){if(!s)return null;s=String(s).trim();let m=s.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
- if(m)return +m[1]+ +m[2]/60+(m[3]?+m[3]/3600:0); const n=parseFloat(s);return isNaN(n)?null:n/60;}
+// 時間の入力。数字だけでよい：45→0:45、112→1:12、4530→0:45:30、11230→1:12:30。空は null、読めないものは NaN
+// 「時:分」で10時間以上になるもの（45:30 など）は「分:秒」とみなす
+function parseTime(s){
+ s=String(s??'').trim().replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/：/g,':');if(!s)return null;
+ let p;
+ if(/^\d{1,2}$/.test(s))return +s/60;
+ if(/^\d{3,6}$/.test(s))p=s.length<=4?[s.slice(0,-2),s.slice(-2)]:[s.slice(0,-4),s.slice(-4,-2),s.slice(-2)];
+ else if(/^\d{1,2}(:\d{1,2}){1,2}$/.test(s))p=s.split(':');
+ else return NaN;
+ p=p.map(Number);if(p.length===2)p=p[0]>=10?[0,...p]:[...p,0];
+ return p[1]>59||p[2]>59?NaN:p[0]+p[1]/60+p[2]/3600;
+}
+function timeText(h){const t=Math.round(h*3600),a=Math.floor(t/3600),b=Math.floor(t/60)%60,c=t%60;return (a?a+'時間':'')+b+'分'+(c?c+'秒':'');}
+function timeHint(e,done){const v=parseTime(e.value),h=document.getElementById('hTime');
+ h.textContent=v==null?'数字だけで入ります（112 → 1:12）':isNaN(v)?'時間として読めません':'→ '+timeText(v);
+ if(done&&v!=null&&!isNaN(v))e.value=fmtTime(v);}
 
 // ===== 記録の計算 =====
 function calcRows(){
@@ -188,7 +208,7 @@ function seasonTitle(sd){return `第${sd.se.no}シーズン　${sd.c.train}（${
 const TABS=[['run','運行'],['log','記録'],['ticket','きっぷ'],['reward','ご褒美'],['car','車両'],['set','設定']];
 let tab='run', flash='';
 function nav(){document.getElementById('nav').innerHTML=TABS.map(([k,n])=>`<button class="${k===tab?'on':''}" onclick="go('${k}')">${n}</button>`).join('');}
-function go(k){tab=k;render();window.scrollTo(0,0);}
+function go(k){tab=k;ed=null;render();window.scrollTo(0,0);}
 function ctx(){const {rows,carKm}=calcRows();const sds=seasonData(rows);return {rows,carKm,sds,sd:sds[sds.length-1]};}
 function render(){nav();const C=ctx();const sd=C.sd;
  document.getElementById('htitle').textContent=`${sd.c.train} 運行記録`;
@@ -216,39 +236,106 @@ function vRun(C){
 }
 let inCar=null;
 function routeOpts(){return S.routes.map(r=>`<option value="${r.id}">${esc(r.name)}（${r.km}km）</option>`).join('');}
-function vInput(){
- const st=S.settings;const car=st.cars.find(c=>c.id===(inCar??S.lastCar))||st.cars[0];const t=today();
+// e があれば記録の編集、なければ本日の運行の入力
+function vInput(e){
+ const st=S.settings;const car=st.cars.find(c=>c.id===(e?e.car:inCar??S.lastCar))||st.cars[0];const t=e?e.date:today();
+ const V=x=>x==null?'':esc(x),K=x=>x?'checked':'';
  const needInit=car.meter&&st.initOdo==null;
- return `<div class="card"><h2>本日の運行</h2>
- <div class="seg">${st.cars.map(c=>`<button class="${c.id===car.id?'on':''}" onclick="inCar=${c.id};render()">${esc(c.name)}${c.meter?'':' <small>(計測なし)</small>'}</button>`).join('')}</div>
- <div class="row"><div><label>日付</label><input type="date" id="iDate" value="${t}"></div>
- <div style="flex:.6"><label>&nbsp;</label><label style="color:var(--ink)"><input type="checkbox" id="iHol" ${isWeekend(t)?'checked':''}>休日</label></div></div>
- <label>運行路線（任意）</label><select id="iRoute" ${car.meter?'':`onchange="const r=S.routes.find(x=>x.id==this.value);if(r)document.getElementById('iKm').value=r.km"`}><option value="">選ばない</option>${routeOpts()}</select>
+ return `<div class="card"><h2>${e?'記録の編集':'本日の運行'}</h2>
+ <div class="seg">${st.cars.map(c=>`<button class="${c.id===car.id?'on':''}" onclick="${e?`edCar(${c.id})`:`inCar=${c.id};render()`}">${esc(c.name)}${c.meter?'':' <small>(計測なし)</small>'}</button>`).join('')}</div>
+ <div class="row"><div><label>日付</label><input type="date" id="iDate" value="${t}" onchange="if(this.value)document.getElementById('iHol').checked=isWeekend(this.value)"></div>
+ <div style="flex:.6"><label>&nbsp;</label><label style="color:var(--ink)"><input type="checkbox" id="iHol" ${K(e?e.holiday:isWeekend(t))}>休日</label></div></div>
+ <label>運行路線（任意）</label><select id="iRoute" ${car.meter?'':`onchange="const r=S.routes.find(x=>x.id==this.value);if(r)document.getElementById('iKm').value=r.km"`}><option value="">選ばない</option>${e&&e.routeName?`<option value="keep" selected>${esc(e.routeName)}（記録のまま）</option>`:''}${routeOpts()}</select>
  ${car.meter?`${needInit?'<div class="msg">最初に「設定」で今のODO（初期ODO）を入れてください</div>':''}
-  <label>ODO（km）</label><input type="number" inputmode="decimal" step="0.1" id="iOdo" placeholder="例 12345.6">`
- :`<label>距離（km・概算可）</label><input type="number" inputmode="decimal" step="0.1" id="iKm" placeholder="路線を選ぶと自動で入る">`}
- <label>行き先・用途メモ（任意）</label><input id="iNote" placeholder="例 ホームセンターで部品購入／川沿いを試運転">
- <details><summary>詳細（任意）</summary>
-  <div class="row">${car.meter?`<div><label>当日距離</label><input type="number" inputmode="decimal" step="0.1" id="iTrip"></div>`:''}
-  <div><label>走行時間（h:mm）</label><input id="iTime" placeholder="0:25"></div></div>
-  <div class="row"><div><label>平均速度</label><input type="number" inputmode="decimal" step="0.1" id="iAvg"></div>
-  <div><label>最高速度</label><input type="number" inputmode="decimal" step="0.1" id="iMax"></div></div>
+  <label>ODO（km）</label><input type="number" inputmode="decimal" step="0.1" id="iOdo" value="${V(e&&e.odo)}" placeholder="例 12345.6">`
+ :`<label>距離（km・概算可）</label><input type="number" inputmode="decimal" step="0.1" id="iKm" value="${V(e&&e.km)}" placeholder="路線を選ぶと自動で入る">`}
+ <label>行き先・用途メモ（任意）</label><input id="iNote" value="${V(e&&e.note)}" placeholder="例 ホームセンターで部品購入／川沿いを試運転">
+ <details ${e?'open':''}><summary>詳細（任意）</summary>
+  <div class="row">${car.meter?`<div><label>当日距離</label><input type="number" inputmode="decimal" step="0.1" id="iTrip" value="${V(e&&e.trip)}"></div>`:''}
+  <div><label>走行時間（時:分）</label><input id="iTime" value="${e?fmtTime(e.time):''}" inputmode="numeric" placeholder="112 → 1:12" oninput="timeHint(this)" onchange="timeHint(this,true)"><div class="note" id="hTime">数字だけで入ります（112 → 1:12）</div></div></div>
+  <div class="row"><div><label>平均速度</label><input type="number" inputmode="decimal" step="0.1" id="iAvg" value="${V(e&&e.avg)}"></div>
+  <div><label>最高速度</label><input type="number" inputmode="decimal" step="0.1" id="iMax" value="${V(e&&e.max)}"></div></div>
   <label>徒歩運用（1区間 ${st.leg}km・ボーナス2倍）</label>
-  <label style="color:var(--ink)"><input type="checkbox" id="iWo">行き 徒歩</label><label style="color:var(--ink)"><input type="checkbox" id="iWb">帰り 徒歩</label>
-  <label>歩数</label><input type="number" inputmode="numeric" id="iSteps">
+  <label style="color:var(--ink)"><input type="checkbox" id="iWo" ${K(e&&e.walkOut)}>行き 徒歩</label><label style="color:var(--ink)"><input type="checkbox" id="iWb" ${K(e&&e.walkBack)}>帰り 徒歩</label>
+  <label>歩数</label><input type="number" inputmode="numeric" id="iSteps" value="${V(e&&e.steps||null)}">
  </details>
- <button class="btn" onclick="addRec(${car.id})">記録する</button></div>`;
+ <button class="btn" onclick="askRec(${car.id})">${e?'変更を確認する':'記録する'}</button>${e?' <button class="btn sub" onclick="ed=null;render()">やめる</button>':''}</div>`;
 }
 function val(id){const e=document.getElementById(id);return e?e.value:'';}
 function chk(id){const e=document.getElementById(id);return e?e.checked:false;}
-function addRec(carId){
- const car=S.settings.cars.find(c=>c.id===carId);
- const date=val('iDate')||today();const route=S.routes.find(x=>x.id==val('iRoute'));
- const r={id:nid(),date,car:carId,holiday:chk('iHol'),walkOut:chk('iWo'),walkBack:chk('iWb'),
+function fmtTime(h){if(h==null)return '';const t=Math.round(h*3600),p=n=>String(n).padStart(2,'0');return Math.floor(t/3600)+':'+p(Math.floor(t/60)%60)+(t%60||t>=36000?':'+p(t%60):'');}
+function readForm(carId){
+ const car=S.settings.cars.find(c=>c.id===carId);const rv=val('iRoute'),route=S.routes.find(x=>x.id==rv),keep=ed&&rv==='keep';
+ const r={date:val('iDate')||(ed?ed.date:today()),car:carId,holiday:chk('iHol'),walkOut:chk('iWo'),walkBack:chk('iWb'),
   steps:+val('iSteps')||0,time:parseTime(val('iTime')),avg:+val('iAvg')||null,max:+val('iMax')||null,note:val('iNote'),
-  routeName:route?route.name:'',routeKm:route?route.km:null};
- if(car.meter){const o=val('iOdo');if(o===''&&!r.walkOut&&!r.walkBack){alertMsg('ODOを入れてください');return;}r.odo=o===''?null:+o;r.trip=val('iTrip')===''?null:+val('iTrip');}
- else{r.km=+val('iKm')||0;}
+  routeName:keep?ed.routeName:route?route.name:'',routeKm:keep?ed.routeKm:route?route.km:null};
+ if(car.meter){r.odo=val('iOdo')===''?null:+val('iOdo');r.trip=val('iTrip')===''?null:+val('iTrip');}
+ else r.km=+val('iKm')||0;
+ return r;
+}
+// ===== 記録の編集 =====
+let ed=null; // 編集中の記録の写し（保存するまで元の記録は変えない）
+function editRec(id){ed={...S.records.find(r=>r.id===id)};render();window.scrollTo(0,0);}
+function edCar(id){const f=readForm(ed.car);if(Number.isNaN(f.time)){inputError(BAD_TIME);return;}ed={...ed,...f,car:id};render();}
+const BAD_TIME='走行時間が時間として読めません。1時間12分なら 112 と入れてください';
+function inputError(m){sheet(`<h2>入力の確認</h2><div class="stop">${m}</div><button class="btn" onclick="closeSheet()">戻る</button>`);}
+// ===== 記録する前の確認 =====
+const BIG_KM=50, BIG_HOURS=5; // これ以上なら入力間違いを疑って止める
+let pending=null;
+function sheet(html){const e=document.getElementById('sheet');e.innerHTML=html?`<div class="card">${html}</div>`:'';e.hidden=!html;}
+function closeSheet(){pending=null;sheet('');}
+function withRecords(list,fn){const old=S.records;S.records=list;try{return fn();}finally{S.records=old;}}
+// 記録 r を入れたときの結果と、止めて確かめる点（stop）・知らせる点（info）
+function checkRec(r){
+ const list=S.records.filter(x=>x.id!==r.id).concat(r);
+ const C0=ctx(),C1=withRecords(list,ctx);
+ const i=C1.rows.findIndex(x=>x.id===r.id),me=C1.rows[i],stop=[],info=[];
+ const hasOdo=x=>x.odo!=null&&S.settings.cars.find(c=>c.id===x.car)?.meter;
+ const pv=C1.rows.slice(0,i).reverse().find(hasOdo),prev=pv?pv.odo:S.settings.initOdo;
+ const nx=C1.rows.slice(i+1).find(hasOdo),nx0=nx&&C0.rows.find(x=>x.id===nx.id);
+ if(hasOdo(r)){
+  if(prev!=null&&r.odo<prev)stop.push(`ODO ${r.odo} が前回の ${prev} より小さい値です。1日の距離を入れていませんか（ODO は積算の値）`);
+  else if(me.warn)info.push(me.warn);
+  if(nx&&nx.odo<r.odo)stop.push(`ODO ${r.odo} が、次の記録（${md(nx.date)}）の ${nx.odo} より大きい値です`);
+ }
+ if(nx&&nx.bike>=BIG_KM&&nx.bike-nx0.bike>0.05)stop.push(`次の記録（${md(nx.date)}）の走行距離が ${f1(nx0.bike)}km から ${f1(nx.bike)}km に増えます`);
+ if(me.est&&!me.total)stop.push('走行距離が 0km です');
+ if(me.bike>=BIG_KM)stop.push(`1回の走行距離が ${f1(me.bike)}km です`);
+ if(r.time>=BIG_HOURS)stop.push(`走行時間が ${timeText(r.time)} です。45分30秒なら 4530 と入れます`);
+ if(r.date<S.seasons[0].start)info.push('始発日より前の日付です。運行キロには入りません');
+ if(r.date>today())stop.push('日付が今日より先です');
+ if(!ed&&S.records.some(x=>x.id!==r.id&&x.date===r.date&&x.car===r.car))info.push('同じ日・同じ車両の記録がもうあります。上書きではなく別の記録になります。前の記録を直すときは「記録」の「編集」を使ってください');
+ if(C1.sd.arrived&&!C0.sd.arrived)info.push(`この記録で終着 ${C1.sd.c.to} に到着します`);
+ return {C0,C1,me,prev,stop,info};
+}
+function askRec(carId){
+ const car=S.settings.cars.find(c=>c.id===carId);const f=readForm(carId);
+ const err=Number.isNaN(f.time)?BAD_TIME:car.meter&&f.odo==null&&!f.walkOut&&!f.walkBack?'ODOを入れてください':f.km<0||f.trip<0||f.odo<0?'距離とODOは0以上で入れてください':'';
+ if(err){inputError(err);return;}
+ let r;if(ed){const {odo,trip,km,...base}=S.records.find(x=>x.id===ed.id);r={...base,...f};}else r={id:S.nextId,...f};
+ pending={r,edit:!!ed};
+ const {C0,C1,me,prev,stop,info}=checkRec(r);
+ const L=(k,v)=>`<span>${k}</span><b>${v}</b>`,ch=(a,b)=>`${f1(a)} → ${f1(b)}`;
+ sheet(`<h2>${ed?'この内容に直しますか':'この内容で記録しますか'}</h2>
+ ${stop.length?`<div class="stop"><b>⚠ 入力を確かめてください</b>${stop.map(x=>`<div>・${esc(x)}</div>`).join('')}</div>`:''}
+ ${info.map(x=>`<div class="msg">${esc(x)}</div>`).join('')}
+ <div class="kv">${L('日付',`${ymdj(r.date)}（${wd(r.date)}）${r.holiday?'休日':'平日'}`)}${L('車両',esc(car.name))}
+ ${car.meter?L('ODO（前回 → 今回）',`${prev??'—'} → ${r.odo??'入力なし'}`):''}
+ ${L('走行距離',f1(me.bike)+' km'+(car.meter?'':'（概算）'))}
+ ${r.trip!=null?L('当日距離',r.trip+' km'):''}${me.walk?L('徒歩',f1(me.walk)+' km'):''}${r.steps?L('歩数',r.steps+' 歩'):''}
+ ${r.time!=null?L('走行時間',timeText(r.time)):''}${r.avg?L('平均速度',r.avg+' km/h'):''}${r.max?L('最高速度',r.max+' km/h'):''}
+ ${r.routeName?L('運行路線',esc(r.routeName)):''}${r.note?L('メモ',esc(r.note)):''}
+ ${L('獲得ポイント',f1(me.pts)+' pt')}${L('運行キロ（合計）',ch(C0.sd.total,C1.sd.total)+' km')}${L('ポイント残',ch(points(C0.rows).left,points(C1.rows).left)+' pt')}</div>
+ ${stop.length?`<label style="color:var(--ink);margin-top:10px"><input type="checkbox" onchange="document.getElementById('okBtn').disabled=!this.checked">確かめました。この値で間違いありません</label>`:''}
+ <button class="btn" id="okBtn" ${stop.length?'disabled':''} onclick="commitRec()">${ed?'この内容に直す':'この内容で記録する'}</button> <button class="btn sub" onclick="closeSheet()">戻って直す</button>`);
+}
+function commitRec(){
+ if(!pending)return;const {r,edit}=pending;closeSheet();
+ if(edit){S.records=S.records.map(x=>x.id===r.id?r:x);ed=null;save();flash=`${md(r.date)} の記録を直しました`;render();window.scrollTo(0,0);return;}
+ r.id=nid();addRec(r);window.scrollTo(0,0);
+}
+function addRec(r){
+ const carId=r.car,date=r.date;
  const C0=ctx();const sd0=C0.sd;const A0=cumOf(sd0,date);const before=delayOn(sd0,date,A0);
  S.records.push(r);S.lastCar=carId;inCar=null;save();
  const C1=ctx();const sd=C1.sd;const A=cumOf(sd,date);const after=delayOn(sd,date,A);
@@ -325,18 +412,18 @@ function diagram(sd){
 function vLog(C){
  const rows=C.rows;const r=[...rows].reverse();const tf=rows.reduce((s,x)=>s+x.fuel,0),tk=rows.reduce((s,x)=>s+x.total,0);
  const past=C.sds.filter(sd=>sd.arrived).reverse();
- return `<div class="card"><h2>運行実績（全シーズン）</h2><div class="kv"><span>実キロ合計</span><b>${f1(tk)} km</b><span>燃料消費</span><b>${f1(tf)} METs·h</b>
+ return (ed?vInput(ed):'')+`<div class="card"><h2>運行実績（全シーズン）</h2><div class="kv"><span>実キロ合計</span><b>${f1(tk)} km</b><span>燃料消費</span><b>${f1(tf)} METs·h</b>
  <span>燃費</span><b>${tf?f1(tk/tf):'—'} km / METs·h</b></div><div class="note">燃費の数字が小さいほど、よく燃やした運行です。徒歩は燃費が悪い＝ボーナス。</div></div>
  <div class="card" style="overflow-x:auto"><table><tr><th class="l">日付</th><th class="l">車両・路線</th><th>実キロ</th><th>標準比</th><th>平均</th><th>最高</th><th>pt</th><th></th></tr>
  ${r.map(x=>`<tr><td class="l">${md(x.date)}(${wd(x.date)})${x.holiday?'<span class="tag">休</span>':''}</td>
  <td class="l">${esc(x.carName)}${x.est?'<span class="tag">推定</span>':''}${x.walk?'<span class="tag">徒歩'+x.walk+'</span>':''}${x.warn?' ⚠':''}
  ${x.routeName?`<br><small>${esc(x.routeName)}${x.routeKm!=null?`（登録 ${f1(x.routeKm)}km${x.est?'':'／実測 '+f1(x.bike)+'km'}）`:''}</small>`:''}${x.note?`<br><small>${esc(x.note)}</small>`:''}</td>
  <td>${f1(x.total)}</td><td style="color:${x.over>=0?'var(--grn)':'var(--red)'}">${x.over>=0?'+':''}${f1(x.over)}</td><td>${x.v?f1(x.v):''}</td><td>${x.max??''}</td><td>${f1(x.pts)}</td>
- <td><button class="btn sm sub" onclick="delRec(${x.id})">消</button></td></tr>${x.warn?`<tr><td colspan="8" class="l note">⚠ ${esc(x.warn)}</td></tr>`:''}`).join('')}</table>
+ <td style="white-space:nowrap"><button class="btn sm" ${ed?'disabled':''} onclick="editRec(${x.id})">編集</button> <button class="btn sm sub" ${ed?'disabled':''} onclick="delRec(${x.id})">消</button></td></tr>${x.warn?`<tr><td colspan="8" class="l note">⚠ ${esc(x.warn)}</td></tr>`:''}`).join('')}</table>
  ${rows.length?'':'<div class="note">まだ記録がありません</div>'}</div>
  ${past.map(sd=>report(sd,C)).join('')}`;
 }
-function delRec(id){if(!confirm('この記録を消しますか'))return;S.records=S.records.filter(r=>r.id!==id);save();render();}
+function delRec(id){if(!confirm('この記録を消しますか'))return;S.records=S.records.filter(r=>r.id!==id);if(ed&&ed.id===id)ed=null;save();render();}
 
 function vTicket(C){
  let h='';const certAll=[];
