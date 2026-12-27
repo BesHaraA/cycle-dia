@@ -56,6 +56,27 @@ td.l,th.l{text-align:left}
 #sheet .card{width:100%;max-width:460px;max-height:92vh;overflow-y:auto;margin:0}
 .stop{background:#fdecea;border:2px solid var(--red);border-radius:8px;padding:8px;margin:8px 0;font-size:14px}
 .btn:disabled{opacity:.45}
+/* 日々の入力フォーム：指で押しやすい大きさ */
+.inp label{font-size:15px;margin:12px 0 4px}
+.inp input:not([type=checkbox]),.inp select{font-size:20px;padding:10px;min-height:54px;border-width:2px;border-radius:8px}
+.inp #iOdo,.inp #iKm{font-size:28px;font-weight:700;min-height:66px}
+.inp #iNote{font-size:18px}
+.inp input::placeholder{color:#737c90;font-weight:400}
+.inp #iKm::placeholder{font-size:18px}
+.inp .seg small{display:block;white-space:nowrap}
+.inp input:focus,.inp select:focus{outline:3px solid #9db4ee;border-color:var(--bt2)}
+.inp .row>*{min-width:0}
+.inp .chk{display:flex;align-items:center;justify-content:center;gap:8px;min-height:54px;margin:0;padding:0 8px;border:2px solid #c4cad6;border-radius:8px;color:var(--ink);font-size:17px}
+.inp .chk input{transform:none;width:24px;height:24px;margin:0;flex:none}
+.inp .chk:has(input:checked){border-color:var(--bt2);background:#e7ebf5}
+.inp .seg button{min-height:54px;font-size:17px}
+.inp summary{font-size:17px;padding:12px 0;margin-top:4px}
+.inp .note{font-size:13px;margin-top:3px}
+.inp .btn{display:block;width:100%;min-height:58px;font-size:19px;font-weight:700;margin-top:14px}
+#sheet .btn{min-height:50px;font-size:16px}
+#sheet .kv{font-size:15px}
+#sheet .okchk{display:flex;align-items:center;gap:10px;min-height:50px;margin-top:10px;color:var(--ink);font-size:15px}
+#sheet .okchk input{transform:none;width:24px;height:24px;margin:0;flex:none}
 </style>
 </head>
 <body>
@@ -240,23 +261,24 @@ function routeOpts(){return S.routes.map(r=>`<option value="${r.id}">${esc(r.nam
 function vInput(e){
  const st=S.settings;const car=st.cars.find(c=>c.id===(e?e.car:inCar??S.lastCar))||st.cars[0];const t=e?e.date:today();
  const V=x=>x==null?'':esc(x),K=x=>x?'checked':'';
+ const lr=e?null:calcRows().rows.reverse().find(r=>r.odo!=null),lastOdo=e?null:lr?lr.odo:st.initOdo;
  const needInit=car.meter&&st.initOdo==null;
- return `<div class="card"><h2>${e?'記録の編集':'本日の運行'}</h2>
+ return `<div class="card inp"><h2>${e?'記録の編集':'本日の運行'}</h2>
  <div class="seg">${st.cars.map(c=>`<button class="${c.id===car.id?'on':''}" onclick="${e?`edCar(${c.id})`:`inCar=${c.id};render()`}">${esc(c.name)}${c.meter?'':' <small>(計測なし)</small>'}</button>`).join('')}</div>
  <div class="row"><div><label>日付</label><input type="date" id="iDate" value="${t}" onchange="if(this.value)document.getElementById('iHol').checked=isWeekend(this.value)"></div>
- <div style="flex:.6"><label>&nbsp;</label><label style="color:var(--ink)"><input type="checkbox" id="iHol" ${K(e?e.holiday:isWeekend(t))}>休日</label></div></div>
+ <div style="flex:.6"><label>&nbsp;</label><label class="chk"><input type="checkbox" id="iHol" ${K(e?e.holiday:isWeekend(t))}>休日</label></div></div>
  <label>運行路線（任意）</label><select id="iRoute" ${car.meter?'':`onchange="const r=S.routes.find(x=>x.id==this.value);if(r)document.getElementById('iKm').value=r.km"`}><option value="">選ばない</option>${e&&e.routeName?`<option value="keep" selected>${esc(e.routeName)}（記録のまま）</option>`:''}${routeOpts()}</select>
  ${car.meter?`${needInit?'<div class="msg">最初に「設定」で今のODO（初期ODO）を入れてください</div>':''}
-  <label>ODO（km）</label><input type="number" inputmode="decimal" step="0.1" id="iOdo" value="${V(e&&e.odo)}" placeholder="例 12345.6">`
+  <label>ODO（km）</label><input type="number" inputmode="decimal" step="0.1" id="iOdo" value="${V(e&&e.odo)}" placeholder="${lastOdo!=null?'前回 '+esc(lastOdo):'例 12345.6'}">`
  :`<label>距離（km・概算可）</label><input type="number" inputmode="decimal" step="0.1" id="iKm" value="${V(e&&e.km)}" placeholder="路線を選ぶと自動で入る">`}
- <label>行き先・用途メモ（任意）</label><input id="iNote" value="${V(e&&e.note)}" placeholder="例 ホームセンターで部品購入／川沿いを試運転">
+ <label>行き先・用途メモ（任意）</label><input id="iNote" value="${V(e&&e.note)}" placeholder="例 部品の購入、試運転">
  <details ${e?'open':''}><summary>詳細（任意）</summary>
   <div class="row">${car.meter?`<div><label>当日距離</label><input type="number" inputmode="decimal" step="0.1" id="iTrip" value="${V(e&&e.trip)}"></div>`:''}
   <div><label>走行時間（時:分）</label><input id="iTime" value="${e?fmtTime(e.time):''}" inputmode="numeric" placeholder="112 → 1:12" oninput="timeHint(this)" onchange="timeHint(this,true)"><div class="note" id="hTime">数字だけで入ります（112 → 1:12）</div></div></div>
   <div class="row"><div><label>平均速度</label><input type="number" inputmode="decimal" step="0.1" id="iAvg" value="${V(e&&e.avg)}"></div>
   <div><label>最高速度</label><input type="number" inputmode="decimal" step="0.1" id="iMax" value="${V(e&&e.max)}"></div></div>
   <label>徒歩運用（1区間 ${st.leg}km・ボーナス2倍）</label>
-  <label style="color:var(--ink)"><input type="checkbox" id="iWo" ${K(e&&e.walkOut)}>行き 徒歩</label><label style="color:var(--ink)"><input type="checkbox" id="iWb" ${K(e&&e.walkBack)}>帰り 徒歩</label>
+  <div class="row"><label class="chk"><input type="checkbox" id="iWo" ${K(e&&e.walkOut)}>行き 徒歩</label><label class="chk"><input type="checkbox" id="iWb" ${K(e&&e.walkBack)}>帰り 徒歩</label></div>
   <label>歩数</label><input type="number" inputmode="numeric" id="iSteps" value="${V(e&&e.steps||null)}">
  </details>
  <button class="btn" onclick="askRec(${car.id})">${e?'変更を確認する':'記録する'}</button>${e?' <button class="btn sub" onclick="ed=null;render()">やめる</button>':''}</div>`;
@@ -326,7 +348,7 @@ function askRec(carId){
  ${r.time!=null?L('走行時間',timeText(r.time)):''}${r.avg?L('平均速度',r.avg+' km/h'):''}${r.max?L('最高速度',r.max+' km/h'):''}
  ${r.routeName?L('運行路線',esc(r.routeName)):''}${r.note?L('メモ',esc(r.note)):''}
  ${L('獲得ポイント',f1(me.pts)+' pt')}${L('運行キロ（合計）',ch(C0.sd.total,C1.sd.total)+' km')}${L('ポイント残',ch(points(C0.rows).left,points(C1.rows).left)+' pt')}</div>
- ${stop.length?`<label style="color:var(--ink);margin-top:10px"><input type="checkbox" onchange="document.getElementById('okBtn').disabled=!this.checked">確かめました。この値で間違いありません</label>`:''}
+ ${stop.length?`<label class="okchk"><input type="checkbox" onchange="document.getElementById('okBtn').disabled=!this.checked">確かめました。この値で間違いありません</label>`:''}
  <button class="btn" id="okBtn" ${stop.length?'disabled':''} onclick="commitRec()">${ed?'この内容に直す':'この内容で記録する'}</button> <button class="btn sub" onclick="closeSheet()">戻って直す</button>`);
 }
 function commitRec(){
